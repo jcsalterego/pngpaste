@@ -25,6 +25,44 @@ fatal (const char *msg)
 }
 
 void
+fatalWithCode (int exitCode, const char *msg)
+{
+    if (msg != NULL) {
+        fprintf(stderr, "%s: %s (exit code %d)\n", APP_NAME, msg, exitCode);
+    }
+}
+
+int
+getWriteErrorExitCode (NSError *error)
+{
+    if (error == nil) {
+        return EXIT_ERR_WRITE_DISK;
+    }
+
+    NSInteger code = [error code];
+
+    // Check for permission errors
+    if (code == NSFileWriteNoPermissionError ||
+        code == NSFileReadNoPermissionError) {
+        return EXIT_ERR_WRITE_PERM;
+    }
+
+    // Check for path errors
+    if (code == NSFileNoSuchFileError ||
+        code == NSFileWriteInvalidFileNameError) {
+        return EXIT_ERR_WRITE_PATH;
+    }
+
+    // Check for disk space errors
+    if (code == NSFileWriteOutOfSpaceError) {
+        return EXIT_ERR_WRITE_DISK;
+    }
+
+    // Default to disk error for other write failures
+    return EXIT_ERR_WRITE_DISK;
+}
+
+void
 version ()
 {
     fprintf(stderr, "%s %s\n", APP_NAME, APP_VERSION);
@@ -130,21 +168,44 @@ getBitmapImageFileTypeFromFilename (NSString *filename)
 }
 
 /*
- * Returns NSData from Pasteboard Image if available; otherwise nil
+ * Returns PasteboardResult with image data or error information
  */
-NSData *
+PasteboardResult
 getPasteboardImageData (NSBitmapImageFileType bitmapImageFileType)
 {
+    PasteboardResult result;
+    result.imageData = nil;
+    result.errorCode = EXIT_SUCCESS;
+    result.errorMessage = NULL;
+
     NSPasteboard *pasteBoard = [NSPasteboard generalPasteboard];
     NSImage *image = [[NSImage alloc] initWithPasteboard:pasteBoard];
-    NSData *imageData = nil;
 
-    if (image != nil) {
-        imageData = renderImageData(image, bitmapImageFileType);
+    if (image == nil) {
+        result.errorCode = EXIT_ERR_NO_CLIPBOARD;
+        result.errorMessage = "No image data found on the clipboard";
+        return result;
     }
 
+    ImageType imageType = extractImageType(image);
+    if (imageType == ImageTypeNone) {
+        result.errorCode = EXIT_ERR_CONVERT;
+        result.errorMessage = "Clipboard contains unsupported image type";
+        [image release];
+        return result;
+    }
+
+    NSData *imageData = renderImageData(image, bitmapImageFileType);
     [image release];
-    return imageData;
+
+    if (imageData == nil) {
+        result.errorCode = EXIT_ERR_CONVERT;
+        result.errorMessage = "Could not convert clipboard image to requested format";
+        return result;
+    }
+
+    result.imageData = imageData;
+    return result;
 }
 
 Parameters
@@ -200,7 +261,7 @@ main (int argc, char * const argv[])
     Parameters params = parseArguments(argc, argv);
     if (params.malformed) {
         usage();
-        return EXIT_FAILURE;
+        return EXIT_ERR_USAGE;
     } else if (params.wantsUsage) {
         usage();
         return EXIT_SUCCESS;
@@ -211,32 +272,60 @@ main (int argc, char * const argv[])
 
     NSBitmapImageFileType bitmapImageFileType =
         getBitmapImageFileTypeFromFilename(params.outputFile);
-    NSData *imageData = getPasteboardImageData(bitmapImageFileType);
+    PasteboardResult result = getPasteboardImageData(bitmapImageFileType);
     int exitCode;
 
-    if (imageData != nil) {
-        if (params.wantsStdout) {
-            NSFileHandle *stdout =
-                (NSFileHandle *)[NSFileHandle fileHandleWithStandardOutput];
-            [stdout writeData:imageData];
+    if (result.errorCode != EXIT_SUCCESS) {
+        fatal(result.errorMessage);
+        exitCode = result.errorCode;
+    } else if (params.wantsStdout) {
+        NSFileHandle *stdoutHandle =
+            (NSFileHandle *)[NSFileHandle fileHandleWithStandardOutput];
+        @try {
+            [stdoutHandle writeData:result.imageData];
             exitCode = EXIT_SUCCESS;
-        } else if (params.wantsBase64) {
-            NSFileHandle *stdout =
-                (NSFileHandle *)[NSFileHandle fileHandleWithStandardOutput];
-            NSData *base64Data = [imageData base64EncodedDataWithOptions:0];
-            [stdout writeData:base64Data];
+        } @catch (NSException *exception) {
+            fatal("Error writing to stdout");
+            exitCode = EXIT_ERR_STDOUT;
+        }
+    } else if (params.wantsBase64) {
+        NSFileHandle *stdoutHandle =
+            (NSFileHandle *)[NSFileHandle fileHandleWithStandardOutput];
+        NSData *base64Data = [result.imageData base64EncodedDataWithOptions:0];
+        @try {
+            [stdoutHandle writeData:base64Data];
             exitCode = EXIT_SUCCESS;
-        } else {
-            if ([imageData writeToFile:params.outputFile atomically:YES]) {
-                exitCode = EXIT_SUCCESS;
-            } else {
-                fatal("Could not write to file!");
-                exitCode = EXIT_FAILURE;
-            }
+        } @catch (NSException *exception) {
+            fatal("Error writing to stdout");
+            exitCode = EXIT_ERR_STDOUT;
         }
     } else {
-        fatal("No image data found on the clipboard, or could not convert!");
-        exitCode = EXIT_FAILURE;
+        NSError *writeError = nil;
+        BOOL success = [result.imageData writeToFile:params.outputFile
+                                             options:NSDataWritingAtomic
+                                               error:&writeError];
+        if (success) {
+            exitCode = EXIT_SUCCESS;
+        } else {
+            exitCode = getWriteErrorExitCode(writeError);
+            switch (exitCode) {
+                case EXIT_ERR_WRITE_PERM:
+                    fatal("Permission denied writing to file");
+                    break;
+                case EXIT_ERR_WRITE_PATH:
+                    fatal("Invalid output path");
+                    break;
+                case EXIT_ERR_WRITE_DISK:
+                default:
+                    fatal("Could not write to file");
+                    break;
+            }
+        }
+    }
+
+    // Cleanup
+    if (params.outputFile != nil) {
+        [params.outputFile release];
     }
 
     return exitCode;
