@@ -41,6 +41,21 @@ falling back to PNG.
 It's unclear if EXIF data in JPEG sources are preserved. There's an
 issue with pasting into JPEG format from a GIF source.
 
-### Error Handling
+### Exit Codes
 
-Minimal :'(
+| Code | Description |
+|------|-------------|
+| 0 | Success |
+| 1 | Invalid arguments or usage error |
+| 2 | No image data found on clipboard |
+| 3 | Could not convert image format |
+| 4 | Permission denied writing output file |
+| 5 | Invalid output path |
+| 6 | Disk full or I/O error |
+| 7 | Error writing to stdout |
+
+### Testing
+
+Run the test suite:
+
+    $ make test
