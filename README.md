@@ -38,8 +38,10 @@ Supported output formats are PNG, GIF, JPEG, TIFF.
 Output formats are determined by the provided filename extension,
 falling back to PNG.
 
-It's unclear if EXIF data in JPEG sources are preserved. There's an
-issue with pasting into JPEG format from a GIF source.
+When converting images with transparency (e.g., GIF, PNG) to JPEG,
+the transparent areas are composited onto a white background.
+
+Note: EXIF metadata is not preserved during format conversions.
 
 ### Exit Codes
 

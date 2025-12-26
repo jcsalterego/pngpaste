@@ -111,4 +111,25 @@ else
     echo -e "${RED}FAIL${NC}: Unknown extension did not create PNG format"
 fi
 
+# Test GIF with transparency -> JPEG (alpha compositing)
+if [ -f "$TESTS_DIR/fixtures/sample_transparent.gif" ]; then
+    copy_image_to_clipboard "$TESTS_DIR/fixtures/sample_transparent.gif"
+    "$PNGPASTE" "$TEMP_DIR/from_transparent_gif.jpg" 2>/dev/null
+    assert_exit_code 0 $? "GIF with transparency -> JPEG succeeds"
+    assert_file_exists "$TEMP_DIR/from_transparent_gif.jpg" "JPEG from transparent GIF created"
+
+    # Verify JPEG format
+    if file "$TEMP_DIR/from_transparent_gif.jpg" | grep -qi "jpeg"; then
+        TESTS_RUN=$((TESTS_RUN + 1))
+        TESTS_PASSED=$((TESTS_PASSED + 1))
+        echo -e "${GREEN}PASS${NC}: Transparent GIF converted to valid JPEG"
+    else
+        TESTS_RUN=$((TESTS_RUN + 1))
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        echo -e "${RED}FAIL${NC}: Transparent GIF did not convert to valid JPEG"
+    fi
+else
+    skip_test "GIF with transparency -> JPEG" "sample_transparent.gif not found"
+fi
+
 print_summary

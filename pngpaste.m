@@ -102,10 +102,50 @@ renderImageData (NSImage *image, NSBitmapImageFileType bitmapImageFileType)
     }
 }
 
+/*
+ * Removes alpha channel by compositing image onto white background.
+ * Returns a new NSBitmapImageRep without alpha, or the original if no alpha.
+ */
+NSBitmapImageRep *
+removeAlphaChannel (NSBitmapImageRep *bitmapRep)
+{
+    if (![bitmapRep hasAlpha]) {
+        return bitmapRep;
+    }
+
+    NSSize size = NSMakeSize([bitmapRep pixelsWide], [bitmapRep pixelsHigh]);
+    NSRect bounds = NSMakeRect(0, 0, size.width, size.height);
+
+    NSImage *composited = [[NSImage alloc] initWithSize:size];
+    [composited lockFocus];
+    [[NSColor whiteColor] set];
+    NSRectFill(bounds);
+    [bitmapRep drawInRect:bounds];
+    [composited unlockFocus];
+
+    NSData *tiffData = [composited TIFFRepresentation];
+    [composited release];
+
+    return [NSBitmapImageRep imageRepWithData:tiffData];
+}
+
 NSData *
 renderFromBitmap (NSImage *image, NSBitmapImageFileType bitmapImageFileType)
 {
-    return [NSBitmapImageRep representationOfImageRepsInArray:[image representations]
+    NSArray *reps = [image representations];
+    NSBitmapImageRep *bitmapRep = (NSBitmapImageRep *)[reps lastObject];
+
+    // JPEG doesn't support alpha - composite onto white background
+    if (bitmapImageFileType == NSBitmapImageFileTypeJPEG) {
+        bitmapRep = removeAlphaChannel(bitmapRep);
+        if (bitmapRep == nil) {
+            return nil;
+        }
+        return [bitmapRep representationUsingType:bitmapImageFileType
+                                       properties:@{NSImageCompressionFactor: @(0.9)}];
+    }
+
+    return [NSBitmapImageRep representationOfImageRepsInArray:reps
                                                     usingType:bitmapImageFileType
                                                    properties:@{}];
 }

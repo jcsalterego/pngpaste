@@ -52,6 +52,7 @@ void version ();
 int getWriteErrorExitCode (NSError *error);
 
 ImageType extractImageType (NSImage *image);
+NSBitmapImageRep *removeAlphaChannel (NSBitmapImageRep *bitmapRep);
 NSData *renderImageData (NSImage *image, NSBitmapImageFileType bitmapImageFileType);
 NSData *renderFromBitmap (NSImage *image, NSBitmapImageFileType bitmapImageFileType);
 NSData *renderFromPDF (NSImage *image, NSBitmapImageFileType bitmapImageFileType);
