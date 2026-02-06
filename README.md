@@ -35,8 +35,9 @@ Supported input formats are PNG, PDF, GIF, TIF, JPEG.
 
 Supported output formats are PNG, GIF, JPEG, TIFF.
 
-Output formats are determined by the provided filename extension,
-falling back to PNG.
+Output formats are determined by the provided filename extension.
+If no extension is provided, pngpaste infers the format from the
+clipboard input and appends an extension automatically.
 
 It's unclear if EXIF data in JPEG sources are preserved. There's an
 issue with pasting into JPEG format from a GIF source.
