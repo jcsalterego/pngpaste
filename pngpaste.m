@@ -8,7 +8,7 @@ void
 usage ()
 {
     fprintf(stderr,
-        "Usage: %s [OPTIONS] <dest.png>\n"
+        "Usage: %s [OPTIONS] <dest.png | dest>\n"
         "\t-\t" "Print to standard output" "\n"
         "\t-b\t" "Print to standard output as base64" "\n"
         "\t-v\t" "Version" "\n"
@@ -129,6 +129,54 @@ getBitmapImageFileTypeFromFilename (NSString *filename)
     return bitmapImageFileType;
 }
 
+BOOL
+hasFilenameExtension (NSString *filename)
+{
+    if (filename == nil) {
+        return NO;
+    }
+    return [[filename pathExtension] length] > 0;
+}
+
+NSBitmapImageFileType
+getBitmapImageFileTypeFromPasteboard (NSPasteboard *pasteBoard)
+{
+    NSBitmapImageFileType bitmapImageFileType = NSBitmapImageFileTypePNG;
+    if (pasteBoard != nil) {
+        NSArray *types = [pasteBoard types];
+        for (NSString *type in types) {
+            if ([type isEqualToString:@"public.jpeg"]) {
+                return NSBitmapImageFileTypeJPEG;
+            } else if ([type isEqualToString:NSPasteboardTypePNG]) {
+                return NSBitmapImageFileTypePNG;
+            } else if ([type isEqualToString:@"com.compuserve.gif"]) {
+                return NSBitmapImageFileTypeGIF;
+            } else if ([type isEqualToString:NSPasteboardTypeTIFF]) {
+                return NSBitmapImageFileTypeTIFF;
+            } else if ([type isEqualToString:NSPasteboardTypePDF]) {
+                return NSBitmapImageFileTypePNG;
+            }
+        }
+    }
+    return bitmapImageFileType;
+}
+
+NSString *
+extensionForBitmapImageFileType (NSBitmapImageFileType bitmapImageFileType)
+{
+    switch (bitmapImageFileType) {
+    case NSBitmapImageFileTypeGIF:
+        return @"gif";
+    case NSBitmapImageFileTypeJPEG:
+        return @"jpg";
+    case NSBitmapImageFileTypeTIFF:
+        return @"tiff";
+    case NSBitmapImageFileTypePNG:
+    default:
+        return @"png";
+    }
+}
+
 /*
  * Returns NSData from Pasteboard Image if available; otherwise nil
  */
@@ -209,8 +257,18 @@ main (int argc, char * const argv[])
         return EXIT_SUCCESS;
     }
 
-    NSBitmapImageFileType bitmapImageFileType =
-        getBitmapImageFileTypeFromFilename(params.outputFile);
+    NSPasteboard *pasteBoard = [NSPasteboard generalPasteboard];
+    NSString *outputFile = params.outputFile;
+    NSBitmapImageFileType bitmapImageFileType;
+    if (hasFilenameExtension(outputFile)) {
+        bitmapImageFileType = getBitmapImageFileTypeFromFilename(outputFile);
+    } else {
+        bitmapImageFileType = getBitmapImageFileTypeFromPasteboard(pasteBoard);
+        if (outputFile != nil) {
+            NSString *extension = extensionForBitmapImageFileType(bitmapImageFileType);
+            outputFile = [outputFile stringByAppendingPathExtension:extension];
+        }
+    }
     NSData *imageData = getPasteboardImageData(bitmapImageFileType);
     int exitCode;
 
@@ -227,7 +285,7 @@ main (int argc, char * const argv[])
             [stdout writeData:base64Data];
             exitCode = EXIT_SUCCESS;
         } else {
-            if ([imageData writeToFile:params.outputFile atomically:YES]) {
+            if ([imageData writeToFile:outputFile atomically:YES]) {
                 exitCode = EXIT_SUCCESS;
             } else {
                 fatal("Could not write to file!");
